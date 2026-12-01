@@ -1,5 +1,6 @@
 package app.airhand.android.data
 
+import app.airhand.android.core.Codec
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,5 +56,39 @@ class SettingsTest {
         assertFalse(parsedEmpty.doubleTapKeyboard)
         val custom = Settings(showStats = true, autoRotate = false, doubleTapKeyboard = true)
         assertEquals(custom, Settings.parse(custom.toJson()))
+    }
+
+    /** 自定义默认画质：支持 120 fps，范围校验、默认值与持久化 */
+    @Test
+    fun customQualityPreferences() {
+        val def = Settings()
+        assertFalse(def.isCustomQuality)
+        assertEquals(30, def.defaultQuality(Codec.H264).fps)
+
+        val custom = Settings(
+            preset = Settings.CUSTOM_PRESET,
+            customFps = 120,
+            customKbps = 50_000,
+            customMaxShort = 1440,
+            customAdaptive = false,
+        )
+        assertEquals(custom, Settings.parse(custom.toJson()))
+        val q = custom.defaultQuality(Codec.H265)
+        assertEquals(120, q.fps)
+        assertEquals(50_000, q.kbps)
+        assertEquals(1440, q.maxShort)
+        assertFalse(q.adaptive)
+        assertEquals(Codec.H265, q.codec)
+
+        val clamped = Settings.parse(
+            JSONObject()
+                .put("preset", Settings.CUSTOM_PRESET)
+                .put("customFps", 240)
+                .put("customKbps", 10)
+                .put("customMaxShort", -100),
+        )
+        assertEquals(120, clamped.customFps)
+        assertEquals(500, clamped.customKbps)
+        assertEquals(0, clamped.customMaxShort)
     }
 }

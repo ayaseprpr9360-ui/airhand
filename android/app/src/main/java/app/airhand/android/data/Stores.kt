@@ -6,6 +6,9 @@ import android.provider.Settings as SystemSettings
 import android.util.AtomicFile
 import android.util.Log
 import app.airhand.android.BuildConfig
+import app.airhand.android.core.Codec
+import app.airhand.android.core.Preset
+import app.airhand.android.core.Quality
 import app.airhand.android.core.UpdateChannel
 import app.airhand.android.core.optStringOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,8 +80,16 @@ data class Settings(
     val trustedFp: String = "",
     /** 告诉对方的本机名称，空字符串表示用系统里的设备名称 */
     val deviceName: String = "",
-    /** 默认画质预设 */
+    /** 默认画质预设（或 [CUSTOM_PRESET]） */
     val preset: String = "balanced",
+    /** 自定义默认画质：帧率上限（1–120） */
+    val customFps: Int = 120,
+    /** 自定义默认画质：码率上限（kbps） */
+    val customKbps: Int = 30_000,
+    /** 自定义默认画质：短边分辨率上限（0 = 原始分辨率） */
+    val customMaxShort: Int = 0,
+    /** 自定义默认画质：自适应码率 */
+    val customAdaptive: Boolean = true,
     val touchMode: TouchMode = TouchMode.AUTO,
     /** 连接后播放对方的声音 */
     val audio: Boolean = true,
@@ -128,6 +139,22 @@ data class Settings(
     /** 打开 Airhand 时自动检查更新（最多 6 小时一次） */
     val checkUpdates: Boolean = true,
 ) {
+    val isCustomQuality: Boolean get() = preset == CUSTOM_PRESET
+
+    /** 连接时使用的默认画质 */
+    fun defaultQuality(codec: Codec): Quality =
+        if (isCustomQuality) {
+            Quality(
+                fps = customFps.coerceIn(Quality.MIN_FPS, Quality.MAX_FPS),
+                kbps = customKbps.coerceIn(Quality.MIN_KBPS, Quality.MAX_KBPS),
+                maxShort = customMaxShort.coerceAtLeast(0),
+                adaptive = customAdaptive,
+                codec = codec,
+            )
+        } else {
+            Preset.of(preset).quality(codec)
+        }
+
     /** 为现在的服务器记下的指纹（换了服务器就不算） */
     val learnedFp: String? get() = trustedFp.takeIf { it.isNotBlank() && trustedServer.trim() == server.trim() }
 
@@ -142,6 +169,10 @@ data class Settings(
         .put("trustedFp", trustedFp)
         .put("deviceName", deviceName)
         .put("preset", preset)
+        .put("customFps", customFps)
+        .put("customKbps", customKbps)
+        .put("customMaxShort", customMaxShort)
+        .put("customAdaptive", customAdaptive)
         .put("touchMode", touchMode.id)
         .put("audio", audio)
         .put("avSync", avSync)
@@ -164,6 +195,7 @@ data class Settings(
         .put("checkUpdates", checkUpdates)
 
     companion object {
+        const val CUSTOM_PRESET = "custom"
         const val WHEEL_SPEED_MIN = 5
         const val WHEEL_SPEED_MAX = 200
         const val WHEEL_SPEED_STEP = 5
@@ -183,6 +215,10 @@ data class Settings(
                 trustedFp = o.optString("trustedFp", ""),
                 deviceName = o.optString("deviceName", ""),
                 preset = o.optString("preset", d.preset),
+                customFps = o.optInt("customFps", d.customFps).coerceIn(Quality.MIN_FPS, Quality.MAX_FPS),
+                customKbps = o.optInt("customKbps", d.customKbps).coerceIn(Quality.MIN_KBPS, Quality.MAX_KBPS),
+                customMaxShort = o.optInt("customMaxShort", d.customMaxShort).coerceAtLeast(0),
+                customAdaptive = o.optBoolean("customAdaptive", d.customAdaptive),
                 touchMode = TouchMode.of(o.optStringOrNull("touchMode")),
                 audio = o.optBoolean("audio", d.audio),
                 avSync = o.optBoolean("avSync", d.avSync),

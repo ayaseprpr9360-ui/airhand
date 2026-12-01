@@ -115,8 +115,10 @@ import app.airhand.android.data.Settings
 import app.airhand.android.data.TouchMode
 import app.airhand.android.data.WheelMode
 import app.airhand.android.ui.ConfirmDialog
+import app.airhand.android.ui.CustomQualityControls
 import app.airhand.android.ui.Messages
 import app.airhand.android.ui.OsAvatar
+import app.airhand.android.ui.qualitySpecSummary
 import app.airhand.android.ui.phone.presetDesc
 import app.airhand.android.ui.phone.presetName
 import app.airhand.android.ui.phone.wheelModeDesc
@@ -929,21 +931,57 @@ private fun Quality(session: RemoteSession) {
     val hello by session.hello.collectAsState()
     val encoder by session.encoder.collectAsState()
     val current = Preset.match(q)
+    var showCustom by remember { mutableStateOf(current == null) }
+    LaunchedEffect(current) {
+        if (current == null) showCustom = true
+    }
     Preset.entries.forEach { p ->
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { session.setQuality(p.quality(q.codec)) }
+                .clickable {
+                    showCustom = false
+                    session.setQuality(p.quality(q.codec))
+                }
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = p == current, onClick = null)
+            RadioButton(selected = p == current && !showCustom, onClick = null)
             Spacer(Modifier.width(12.dp))
             Column {
                 Text(presetName(p), style = MaterialTheme.typography.bodyLarge)
                 Text(presetDesc(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable { showCustom = true }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = current == null || showCustom, onClick = null)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(stringResource(R.string.preset_custom), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (current == null) qualitySpecSummary(q.fps, q.kbps, q.maxShort) else stringResource(R.string.preset_custom_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    if (current == null || showCustom) {
+        CustomQualityControls(
+            fps = q.fps,
+            kbps = q.kbps,
+            maxShort = q.maxShort,
+            adaptive = q.adaptive,
+            onChange = { fps, kbps, maxShort, adaptive ->
+                session.setQuality(q.copy(fps = fps, kbps = kbps, maxShort = maxShort, adaptive = adaptive))
+            },
+        )
     }
     HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 16.dp))
     Text(stringResource(R.string.codec), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp))

@@ -2,6 +2,10 @@ package app.airhand.android.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** 视频编码格式，与 Rust 的 `airhand_proto::session::Codec` 对应（JSON 里是 `wire`，媒体包头里是 `id`） */
 enum class Codec(val id: Int, val wire: String, val mime: String, val label: String) {
@@ -34,6 +38,35 @@ data class Quality(
         .put("maxShort", maxShort)
         .put("adaptive", adaptive)
         .put("codec", codec.wire)
+
+    companion object {
+        val FPS_OPTIONS = listOf(15, 24, 30, 60, 90, 120)
+        val RESOLUTION_OPTIONS = listOf(720, 1080, 1440, 2160, 0)
+        const val MIN_FPS = 1
+        const val MAX_FPS = 120
+        const val MIN_KBPS = 500
+        const val MAX_KBPS = 100_000
+
+        /** 码率对数滑块位置（0f..1f），与桌面端 QualityPanel 一致 */
+        fun bitrateToSlider(kbps: Int): Float {
+            val clamped = kbps.coerceIn(MIN_KBPS, MAX_KBPS).toDouble()
+            return (ln(clamped / MIN_KBPS) / ln(MAX_KBPS.toDouble() / MIN_KBPS)).toFloat()
+        }
+
+        /** 由滑块位置换算回码率（kbps） */
+        fun bitrateFromSlider(v: Float): Int {
+            val k = MIN_KBPS * (MAX_KBPS.toDouble() / MIN_KBPS).pow(v.coerceIn(0f, 1f).toDouble())
+            val rounded = if (k >= 10_000.0) (k / 1000.0).roundToInt() * 1000 else (k / 100.0).roundToInt() * 100
+            return rounded.coerceIn(MIN_KBPS, MAX_KBPS)
+        }
+
+        /** 码率显示文字 */
+        fun formatBitrate(kbps: Int): String = when {
+            kbps >= 10_000 -> "${(kbps / 1000.0).roundToInt()} Mbps"
+            kbps >= 1_000 -> String.format(Locale.US, "%.1f Mbps", kbps / 1000.0)
+            else -> "$kbps kbps"
+        }
+    }
 }
 
 /** 画质预设：与桌面控制台（client/src/lib/presets.ts）相同 */

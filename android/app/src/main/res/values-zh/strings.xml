@@ -270,6 +270,14 @@
     <string name="preset_hd_desc">1440p · 60 fps · 16 Mbps</string>
     <string name="preset_native">原画</string>
     <string name="preset_native_desc">原始分辨率 · 60 fps · 30 Mbps</string>
+    <string name="preset_custom">自定义</string>
+    <string name="preset_custom_desc">自定义分辨率、帧率（最高 120 fps）与码率</string>
+    <string name="quality_resolution">分辨率上限</string>
+    <string name="quality_native">原始</string>
+    <string name="quality_fps">帧率</string>
+    <string name="quality_bitrate">码率上限</string>
+    <string name="quality_adaptive">自适应码率</string>
+    <string name="quality_adaptive_desc">网络拥塞时自动降码率，恢复后逐步回升</string>
     <string name="codec">编码格式</string>
     <string name="encoder_info">正在使用 %1$s %2$d×%3$d（%4$s，%5$s）</string>
 

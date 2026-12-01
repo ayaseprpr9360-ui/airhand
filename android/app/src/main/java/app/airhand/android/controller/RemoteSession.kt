@@ -15,7 +15,6 @@ import app.airhand.android.core.HostHello
 import app.airhand.android.core.Native
 import app.airhand.android.core.Notice
 import app.airhand.android.core.OsKind
-import app.airhand.android.core.Preset
 import app.airhand.android.core.PrivacyState
 import app.airhand.android.core.Problem
 import app.airhand.android.core.Quality
@@ -133,7 +132,7 @@ class RemoteSession(
     @Volatile
     private var privacyWanted = false
     val quality = MutableStateFlow(
-        Preset.of(app.settings.value.preset).quality(
+        app.settings.value.defaultQuality(
             VideoDecoder.decodable.firstOrNull { it in Codec.PRIORITY } ?: Codec.H264,
         ),
     )

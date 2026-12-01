@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -47,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -65,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -92,7 +95,9 @@ import app.airhand.android.host.HostService
 import app.airhand.android.host.HostState
 import app.airhand.android.ui.ChoiceDialog
 import app.airhand.android.ui.ConfirmDialog
+import app.airhand.android.ui.CustomQualityControls
 import app.airhand.android.ui.EditTextDialog
+import app.airhand.android.ui.qualitySpecSummary
 import app.airhand.android.ui.Messages
 import app.airhand.android.ui.SectionTitle
 import app.airhand.android.ui.session.Gestures
@@ -151,7 +156,7 @@ fun SettingsTab(modifier: Modifier, snackbar: SnackbarHostState) {
             CategoryRow(
                 Icons.Outlined.HighQuality,
                 stringResource(R.string.cat_video),
-                "${presetName(Preset.of(s.preset))} · ${stringResource(R.string.auto_rotate)} ${if (s.autoRotate) onText else offText}",
+                "${defaultQualitySummary(s)} · ${stringResource(R.string.auto_rotate)} ${if (s.autoRotate) onText else offText}",
             ) { category = SettingsCategory.VIDEO }
             CategoryRow(
                 Icons.AutoMirrored.Outlined.VolumeUp,
@@ -214,7 +219,7 @@ fun SettingsTab(modifier: Modifier, snackbar: SnackbarHostState) {
 
             when (current) {
                 SettingsCategory.VIDEO -> {
-                    Item(Icons.Outlined.HighQuality, stringResource(R.string.default_quality), presetName(Preset.of(s.preset))) { dialog = "preset" }
+                    Item(Icons.Outlined.HighQuality, stringResource(R.string.default_quality), defaultQualitySummary(s)) { dialog = "preset" }
                     Toggle(Icons.Outlined.Speed, stringResource(R.string.show_stats), stringResource(R.string.show_stats_desc), s.showStats) { v ->
                         app.updateSettings { it.copy(showStats = v) }
                     }
@@ -409,20 +414,20 @@ fun SettingsTab(modifier: Modifier, snackbar: SnackbarHostState) {
                 app.forgetPaired()
             },
         )
-        "preset" -> ChoiceDialog(
-            title = stringResource(R.string.default_quality),
-            options = Preset.entries,
-            selected = Preset.of(s.preset),
-            label = { p ->
-                Column {
-                    Text(presetName(p))
-                    Text(presetDesc(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
+        "preset" -> DefaultQualityDialog(
+            settings = s,
             onDismiss = { dialog = null },
-            onSelect = { p ->
+            onSave = { presetId, fps, kbps, maxShort, adaptive ->
                 dialog = null
-                app.updateSettings { it.copy(preset = p.id) }
+                app.updateSettings {
+                    it.copy(
+                        preset = presetId,
+                        customFps = fps,
+                        customKbps = kbps,
+                        customMaxShort = maxShort,
+                        customAdaptive = adaptive,
+                    )
+                }
             },
         )
         "mode" -> ChoiceDialog(
@@ -796,5 +801,119 @@ private fun PercentSliderDialog(
         },
         confirmButton = { TextButton(onClick = { onSave(value) }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun defaultQualitySummary(s: Settings): String =
+    if (s.isCustomQuality) {
+        "${stringResource(R.string.preset_custom)} (${qualitySpecSummary(s.customFps, s.customKbps, s.customMaxShort)})"
+    } else {
+        presetName(Preset.of(s.preset))
+    }
+
+/** 默认画质对话框：支持选择预设，或切换到“自定义”配置分辨率、15–120 fps、码率与自适应开关 */
+@Composable
+private fun DefaultQualityDialog(
+    settings: Settings,
+    onDismiss: () -> Unit,
+    onSave: (presetId: String, fps: Int, kbps: Int, maxShort: Int, adaptive: Boolean) -> Unit,
+) {
+    var selectedPreset by remember(settings) {
+        mutableStateOf(if (settings.isCustomQuality) Settings.CUSTOM_PRESET else Preset.of(settings.preset).id)
+    }
+    var customFps by remember(settings) { mutableIntStateOf(settings.customFps) }
+    var customKbps by remember(settings) { mutableIntStateOf(settings.customKbps) }
+    var customMaxShort by remember(settings) { mutableIntStateOf(settings.customMaxShort) }
+    var customAdaptive by remember(settings) { mutableStateOf(settings.customAdaptive) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.default_quality)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Preset.entries.forEach { p ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                onSave(p.id, customFps, customKbps, customMaxShort, customAdaptive)
+                            }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(
+                            selected = selectedPreset == p.id,
+                            onClick = { onSave(p.id, customFps, customKbps, customMaxShort, customAdaptive) },
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(presetName(p))
+                            Text(presetDesc(p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { selectedPreset = Settings.CUSTOM_PRESET }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(
+                        selected = selectedPreset == Settings.CUSTOM_PRESET,
+                        onClick = { selectedPreset = Settings.CUSTOM_PRESET },
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.preset_custom))
+                        Text(
+                            if (selectedPreset == Settings.CUSTOM_PRESET) {
+                                qualitySpecSummary(customFps, customKbps, customMaxShort)
+                            } else {
+                                stringResource(R.string.preset_custom_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (selectedPreset == Settings.CUSTOM_PRESET) {
+                    CustomQualityControls(
+                        fps = customFps,
+                        kbps = customKbps,
+                        maxShort = customMaxShort,
+                        adaptive = customAdaptive,
+                        horizontalPadding = 8.dp,
+                        onChange = { fps, kbps, maxShort, adaptive ->
+                            customFps = fps
+                            customKbps = kbps
+                            customMaxShort = maxShort
+                            customAdaptive = adaptive
+                        },
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (selectedPreset == Settings.CUSTOM_PRESET) {
+                TextButton(
+                    onClick = {
+                        onSave(Settings.CUSTOM_PRESET, customFps, customKbps, customMaxShort, customAdaptive)
+                    },
+                ) {
+                    Text(stringResource(R.string.save))
+                }
+            } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+            }
+        },
+        dismissButton = if (selectedPreset == Settings.CUSTOM_PRESET) {
+            { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+        } else {
+            null
+        },
     )
 }

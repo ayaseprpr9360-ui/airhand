@@ -277,6 +277,14 @@
     <string name="preset_hd_desc">1440p · 60 fps · 16 Mbps</string>
     <string name="preset_native">Original</string>
     <string name="preset_native_desc">Native resolution · 60 fps · 30 Mbps</string>
+    <string name="preset_custom">Custom</string>
+    <string name="preset_custom_desc">Set resolution, frame rate (up to 120 fps) and bitrate</string>
+    <string name="quality_resolution">Resolution limit</string>
+    <string name="quality_native">Native</string>
+    <string name="quality_fps">Frame rate</string>
+    <string name="quality_bitrate">Max bitrate</string>
+    <string name="quality_adaptive">Adaptive bitrate</string>
+    <string name="quality_adaptive_desc">Lowers bitrate during congestion and ramps back up</string>
     <string name="codec">Video format</string>
     <string name="encoder_info">Using %1$s %2$d×%3$d (%4$s, %5$s)</string>
 
